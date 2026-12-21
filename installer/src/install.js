@@ -6,6 +6,7 @@
  *   1. 释放默认配置到 ~/.ccursor/
  *   2. 安装扩展到 extensions/cursor2plus/
  *   3. 注入 renderer hook (workbench.js)
+ *   3b. 注入 molten renderer hook (Agents Window, 3.26.16+; molten/dist/renderer)
  *   4. 注入 always-local 拦截 + 签名绕过 + 优先加载 (extensionHostProcess.js)
  *   5. 注入 cursor-agent-host 独立 HTTP/1.1 transport 拦截并禁用 WebSocket
  *   6. Cursor 3.9+ always-local singleton BYOK router + HTTP/1.1 proxy 修补
@@ -17,6 +18,7 @@ import { findCursorPathsDetailed, formatDiagnostic } from './detect.js';
 import { installExtension, isExtensionInstalled } from './extension-embed.js';
 import { hasBackup } from './backup.js';
 import { isInjectCurrent, isInjectPatched, patchInject } from './patch-inject.js';
+import { getMoltenBackupTargets, isMoltenPatched, patchMolten } from './patch-molten.js';
 import { inspectAlwaysLocalPatch, patchAlwaysLocal } from './patch-always-local.js';
 import { getAgentHostBackupTargets, isAgentHostPatched, patchAgentHost } from './patch-agent-host.js';
 import { patchKatex } from './patch-katex.js';
@@ -50,15 +52,17 @@ export async function install() {
   const glassCode = existsSync(paths.glassJs) ? readFileSync(paths.glassJs, 'utf-8') : null;
   const desktopPatched = desktopCode !== null && isInjectCurrent(desktopCode);
   const glassPatched = glassCode === null || isInjectCurrent(glassCode);
-  const hookInjected = desktopPatched && glassPatched;
+  const moltenPatched = isMoltenPatched(paths);
+  const hookInjected = desktopPatched && glassPatched && moltenPatched;
   // 旧版 ccursor 注入的 hook (修订号过旧) 无法原地升级: 在改动任何文件之前提示走 update
   const hookOutdated = [desktopCode, glassCode].some(code => code !== null && isInjectPatched(code) && !isInjectCurrent(code));
   const alPatched = inspectAlwaysLocalPatch(paths).fullyPatched;
   const agentHostPatched = isAgentHostPatched(paths);
   const proxy39Ok = !needsProxy39Patch(paths) || isProxy39Patched(paths);
   const agentHostBackups = getAgentHostBackupTargets(paths).some(file => hasBackup(file, 'agent-host'));
+  const moltenBackups = getMoltenBackupTargets(paths).some(file => hasBackup(file));
   const hasBackups = hasBackup(paths.workbenchJs) || hasBackup(paths.glassJs) || hasBackup(paths.alwaysLocalMain)
-    || hasBackup(paths.alwaysLocalSingletonJs) || hasBackup(paths.extensionHostJs) || agentHostBackups;
+    || hasBackup(paths.alwaysLocalSingletonJs) || hasBackup(paths.extensionHostJs) || agentHostBackups || moltenBackups;
 
   if (hookOutdated) {
     warn('Renderer hook was installed by an older ccursor and must be refreshed');
@@ -88,6 +92,9 @@ export async function install() {
 
   // 3. Inject renderer hook
   patchInject(paths, info);
+
+  // 3b. Molten renderer hook (Agents Window, 3.26.16+ gate molten_agents_window)
+  patchMolten(paths, info);
 
   // 4. Always-local + sig bypass
   patchAlwaysLocal(paths, info);

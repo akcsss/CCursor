@@ -9,6 +9,7 @@ import { checkAlwaysLocalPatch } from './patch-always-local.js';
 import { checkAgentHostPatch } from './patch-agent-host.js';
 import { checkProxy39Patch, needsProxy39Patch } from './patch-proxy-39.js';
 import { isInjectCurrent, isInjectPatched } from './patch-inject.js';
+import { findMoltenEntryPath, inspectMoltenPatch } from './patch-molten.js';
 import { hasAgentHostTopology, isAgentHostTopologyGuarded, locateTopologyRhs } from './agent-host-topology.js';
 
 const ok = s => `\x1b[32m✓ ${s}\x1b[0m`;
@@ -81,6 +82,41 @@ export async function check() {
       console.log(fail(`Inject anchor (${label}) not found`));
       allOk = false;
     }
+  }
+
+  // 1b. Molten renderer (Agents Window, 3.26.16+ gate molten_agents_window)
+  if (paths.hasMolten) {
+    const entry = findMoltenEntryPath(paths);
+    const html = readFileSync(paths.moltenRendererIndex, 'utf-8');
+    if (!entry) {
+      console.log(fail('Molten renderer module entry not found (index.html <script type="module">)'));
+      allOk = false;
+    } else {
+      const m = inspectMoltenPatch(paths);
+      const entryName = entry.split(/[\\/]/).pop();
+      console.log(ok(`Renderer hook (molten): ${m.hook ? 'injected' : 'matchable'} (${entryName})`));
+      if (m.csp) console.log(ok('Molten CSP connect-src: local BYOK server allowed'));
+      else if (/connect-src[^;"]*/.test(html)) console.log(ok('Molten CSP connect-src: directive matchable'));
+      else {
+        console.log(fail('Molten CSP connect-src directive not found'));
+        allOk = false;
+      }
+      if (m.refreshAnchor) console.log(ok(`Molten model refresh bridge: ${m.refresh ? 'injected' : 'matchable'}`));
+      else console.log(info('Molten model refresh anchor not present (pre-3.32, OK)'));
+      if (m.enginePresent) {
+        console.log(ok(`Molten engine HTTP/1.1 router: ${m.engineRouter ? 'injected' : 'matchable'}`));
+        if (m.engineHttp11) console.log(ok('Molten engine http1.1 transport: forced'));
+        else if (m.engineHttp11Anchor) console.log(ok('Molten engine http1.1 transport: matchable'));
+        else {
+          console.log(fail('Molten engine http1.1 transport anchor not found'));
+          allOk = false;
+        }
+      } else {
+        console.log(info('Molten engine not present (old layout, OK)'));
+      }
+    }
+  } else {
+    console.log(info('Molten renderer not present (pre-3.26.16, OK)'));
   }
 
   // 2. Signature bypass pattern
