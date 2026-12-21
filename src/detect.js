@@ -101,12 +101,20 @@ function buildPaths(appRoot) {
   const cursorVersion = readCursorVersion(appRoot);
   const semver = parseSemver(cursorVersion);
   const hasGlass = semver.major > 3 || (semver.major === 3 && semver.minor >= 8);
+  // 3.26.16 起随包带 molten renderer (Agents Window 的第二种渲染层, 由 gate molten_agents_window 决定);
+  // 3.28.7 起 molten DOM 里才有 glass-sidebar-footer 锚点, 3.32.25 起才有 models.catalog 刷新入口。
+  const moltenRendererIndex = join(appRoot, 'molten', 'dist', 'renderer', 'index.html');
   return {
     appRoot,
     cursorVersion,
     hasGlass,
+    hasMolten: existsSync(moltenRendererIndex),
     workbenchJs: join(appRoot, 'out', 'vs', 'workbench', 'workbench.desktop.main.js'),
     glassJs: join(appRoot, 'out', 'vs', 'workbench', 'workbench.glass.main.js'),
+    moltenRendererIndex,
+    moltenRendererAssetsDir: join(appRoot, 'molten', 'dist', 'renderer', 'assets'),
+    moltenEngineEntry: join(appRoot, 'molten', 'dist', 'engine', 'engine-entry.cjs'),
+    moltenEngineJs: join(appRoot, 'molten', 'dist', 'engine', 'engine.cjs'),
     alwaysLocalMain: join(appRoot, 'extensions', 'cursor-always-local', 'dist', 'main.js'),
     agentHostDist: join(appRoot, 'extensions', 'cursor-agent-host', 'dist'),
     agentHostMain: join(appRoot, 'extensions', 'cursor-agent-host', 'dist', 'main.js'),

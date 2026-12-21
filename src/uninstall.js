@@ -7,6 +7,7 @@
  *   3. Restore agent-host group (product.json → fingerprint-matched chunks → main.js)
  *   4. Restore always-local group (product.json → extensionHostProcess.js → always-local.js)
  *   5. Restore inject group (product.json → workbench.js)
+ *   5b. Restore molten group (molten/dist/renderer index.html + entry + startup-shared chunk)
  *   6. Remove extensions/cursor2plus/
  *
  * local-mode 是游离于主 installer 之外的特殊工具，
@@ -17,6 +18,7 @@ import { findCursorPathsDetailed, formatDiagnostic } from './detect.js';
 import { restoreBackup } from './backup.js';
 import { removeExtension } from './extension-embed.js';
 import { getAgentHostBackupTargets } from './patch-agent-host.js';
+import { getMoltenBackupTargets } from './patch-molten.js';
 
 const ok = msg => console.log(`\x1b[32m[OK]\x1b[0m ${msg}`);
 const info = msg => console.log(`\x1b[34m[>]\x1b[0m ${msg}`);
@@ -70,6 +72,12 @@ export async function uninstall() {
   info('Restoring inject patches...');
   for (const file of [paths.productJson, paths.glassJs, paths.workbenchJs]) {
     if (restoreBackup(file, 'inject', info)) restored++;
+  }
+
+  // 5b. 倒序恢复 molten 组 (Agents Window molten renderer, 3.26.16+)
+  info('Restoring molten patches...');
+  for (const file of getMoltenBackupTargets(paths)) {
+    if (restoreBackup(file, 'molten', info)) restored++;
   }
 
   // 6. 删除扩展

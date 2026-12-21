@@ -12,6 +12,7 @@ import { needsProxy39Patch, isProxy39Patched, getProxy39Target } from './patch-p
 import { inspectAlwaysLocalPatch } from './patch-always-local.js';
 import { getAgentHostBackupTargets, inspectAgentHostPatch } from './patch-agent-host.js';
 import { isInjectCurrent, isInjectPatched } from './patch-inject.js';
+import { getMoltenBackupTargets, inspectMoltenPatch } from './patch-molten.js';
 
 const ok = s => `\x1b[32m✓ ${s}\x1b[0m`;
 const fail = s => `\x1b[31m✗ ${s}\x1b[0m`;
@@ -54,6 +55,28 @@ export async function status() {
         : fail('Renderer hook outdated (glass) — run "ccursor update"'));
   } else {
     console.log(na('workbench.glass.main.js not found (pre-3.8)'));
+  }
+
+  // Inject (molten / Agents Window, 3.26.16+ gate molten_agents_window)
+  if (paths.hasMolten) {
+    const m = inspectMoltenPatch(paths);
+    if (m.hook && m.csp && (!m.refreshAnchor || m.refresh)) {
+      console.log(ok(`Molten renderer hook injected (Agents Window${m.refreshAnchor ? '' : ', no refresh anchor'})`));
+    } else {
+      const missing = [];
+      if (!m.hook) missing.push('hook');
+      if (!m.csp) missing.push('CSP');
+      if (m.refreshAnchor && !m.refresh) missing.push('refresh');
+      console.log(fail(`Molten renderer hook incomplete (Agents Window): missing ${missing.join('/')}`));
+    }
+    if (m.enginePresent) {
+      console.log(m.engineRouter ? ok('Molten engine HTTP/1.1 router active') : fail('Molten engine HTTP/1.1 router missing'));
+      console.log(m.engineHttp11 ? ok('Molten engine http1.1 transport forced') : fail('Molten engine http1.1 transport not forced'));
+    } else {
+      console.log(na('molten engine not found'));
+    }
+  } else {
+    console.log(na('molten renderer not found (pre-3.26.16)'));
   }
 
   // Legacy Agent transport (cursor-always-local)
@@ -149,6 +172,7 @@ export async function status() {
     paths.extensionHostJs,
     paths.productJson,
     ...getAgentHostBackupTargets(paths),
+    ...getMoltenBackupTargets(paths),
   ])];
   const backupCount = backupFiles.filter(f => hasBackup(f)).length;
   console.log(`Backups: ${backupCount}/${backupFiles.length} files backed up`);
